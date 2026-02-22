@@ -10,6 +10,13 @@ import { db } from "@/lib/db";
 import { requireAuth, errorResponse } from "@/lib/api-utils";
 import { getProvider } from "@/lib/providers";
 
+// Helper to serialize BigInt values to strings
+function serializeBigInt<T>(obj: T): T {
+  return JSON.parse(JSON.stringify(obj, (_, value) =>
+    typeof value === "bigint" ? value.toString() : value
+  ));
+}
+
 export async function GET() {
   const { user, error } = await requireAuth();
   if (error) return error;
@@ -34,7 +41,7 @@ export async function GET() {
       orderBy: { createdAt: "desc" },
     });
 
-    return NextResponse.json(proxies);
+    return NextResponse.json(serializeBigInt(proxies));
   } catch (err) {
     console.error("Error fetching proxies:", err);
     return errorResponse("Failed to fetch proxies", 500);
@@ -92,9 +99,11 @@ export async function POST(request: Request) {
       return errorResponse("Proxy limit reached for this subscription", 400);
     }
 
-    // Generate credentials
-    const username = `user_${user!.id.slice(0, 8)}_${Date.now()}`;
-    const password = Math.random().toString(36).slice(-12);
+    // Generate credentials (alphanumeric only - Smartproxy requirement, min 6 chars)
+    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    const randomStr = (len: number) => Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+    const username = `u${randomStr(6)}${Date.now().toString(36)}`;
+    const password = `p${randomStr(11)}`; // 12 chars total (p + 11)
 
     // Provision on provider (Smartproxy)
     if (provider.name === "Smartproxy") {
@@ -128,7 +137,7 @@ export async function POST(request: Request) {
       },
     });
 
-    return NextResponse.json(proxy, { status: 201 });
+    return NextResponse.json(serializeBigInt(proxy), { status: 201 });
   } catch (err) {
     console.error("Error creating proxy:", err);
     return errorResponse("Failed to create proxy", 500);

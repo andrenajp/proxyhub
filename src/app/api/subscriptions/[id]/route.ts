@@ -8,6 +8,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAuth, errorResponse } from "@/lib/api-utils";
+import { getProvider } from "@/lib/providers";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -70,15 +71,38 @@ export async function PATCH(request: Request, { params }: RouteParams) {
 
     // Handle cancel action
     if (action === "cancel") {
-      const updated = await db.subscription.update({
-        where: { id },
-        data: {
-          status: "CANCELED",
-          cancelAtPeriodEnd: true,
-          canceledAt: new Date(),
-        },
+      // Get all proxies for this subscription
+      const proxies = await db.proxy.findMany({
+        where: { subscriptionId: id },
+        include: { provider: true },
       });
 
+      // Delete proxies from providers
+      for (const proxy of proxies) {
+        try {
+          if (proxy.provider.name === "Smartproxy" && proxy.username) {
+            const smartproxy = getProvider("smartproxy");
+            await smartproxy.deleteSubUser(proxy.username);
+          }
+        } catch (err) {
+          console.error(`Failed to delete proxy ${proxy.id} from provider:`, err);
+        }
+      }
+
+      // Delete proxies from database and update subscription
+      await db.$transaction([
+        db.proxy.deleteMany({ where: { subscriptionId: id } }),
+        db.subscription.update({
+          where: { id },
+          data: {
+            status: "CANCELED",
+            cancelAtPeriodEnd: true,
+            canceledAt: new Date(),
+          },
+        }),
+      ]);
+
+      const updated = await db.subscription.findUnique({ where: { id } });
       return NextResponse.json(updated);
     }
 

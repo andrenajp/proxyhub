@@ -25,7 +25,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
+        console.log("[Auth] authorize called with:", credentials?.email);
+
         if (!credentials?.email || !credentials?.password) {
+          console.log("[Auth] Missing credentials");
           return null;
         }
 
@@ -33,7 +36,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           where: { email: credentials.email as string },
         });
 
+        console.log("[Auth] User found:", user?.email);
+
         if (!user || !user.passwordHash) {
+          console.log("[Auth] No user or no password hash");
           return null;
         }
 
@@ -41,6 +47,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           credentials.password as string,
           user.passwordHash
         );
+
+        console.log("[Auth] Password match:", passwordMatch);
 
         if (!passwordMatch) {
           return null;

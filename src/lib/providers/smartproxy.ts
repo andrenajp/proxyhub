@@ -123,8 +123,10 @@ export class SmartproxyAdapter implements IProxyProvider {
 
     const data: ApiResponse<T> = await response.json();
 
+    console.log(`[Smartproxy] ${method} ${endpoint} response:`, JSON.stringify(data));
+
     if (data.code !== 200) {
-      throw new Error(`Smartproxy API error: ${data.code} - ${data.msg}`);
+      throw new Error(`Smartproxy API error: ${data.code} - ${data.msg} (endpoint: ${endpoint})`);
     }
 
     return data.data;
@@ -155,8 +157,10 @@ export class SmartproxyAdapter implements IProxyProvider {
   }
 
   async deleteSubUser(username: string): Promise<void> {
+    // Smartproxy prefixes usernames with "smart-", so we need to add it for deletion
+    const smartUsername = username.startsWith("smart-") ? username : `smart-${username}`;
     await this.request("POST", "/pub/whitelist-account/delete", {
-      accounts: username,
+      accounts: smartUsername,
     });
   }
 
@@ -164,16 +168,19 @@ export class SmartproxyAdapter implements IProxyProvider {
     username: string,
     updates: { trafficLimit?: number; password?: string }
   ): Promise<void> {
+    // Smartproxy prefixes usernames with "smart-"
+    const smartUsername = username.startsWith("smart-") ? username : `smart-${username}`;
+
     if (updates.password) {
       await this.request("POST", "/pub/whitelist-account/change-password", {
-        account: username,
+        account: smartUsername,
         password: updates.password,
       });
     }
 
     if (updates.trafficLimit !== undefined) {
       await this.request("POST", "/pub/whitelist-account/change-limit", {
-        account: username,
+        account: smartUsername,
         limit: updates.trafficLimit,
       });
     }

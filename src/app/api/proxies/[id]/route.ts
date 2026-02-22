@@ -11,6 +11,13 @@ import { db } from "@/lib/db";
 import { requireAuth, errorResponse } from "@/lib/api-utils";
 import { getProvider } from "@/lib/providers";
 
+// Helper to serialize BigInt values to strings
+function serializeBigInt<T>(obj: T): T {
+  return JSON.parse(JSON.stringify(obj, (_, value) =>
+    typeof value === "bigint" ? value.toString() : value
+  ));
+}
+
 interface RouteParams {
   params: Promise<{ id: string }>;
 }
@@ -39,7 +46,7 @@ export async function GET(request: Request, { params }: RouteParams) {
       return errorResponse("Proxy not found", 404);
     }
 
-    return NextResponse.json(proxy);
+    return NextResponse.json(serializeBigInt(proxy));
   } catch (err) {
     console.error("Error fetching proxy:", err);
     return errorResponse("Failed to fetch proxy", 500);
@@ -85,7 +92,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
         data: { password: newPassword },
       });
 
-      return NextResponse.json(updated);
+      return NextResponse.json(serializeBigInt(updated));
     }
 
     return errorResponse("Invalid action", 400);
