@@ -1,0 +1,297 @@
+// ProxyHub Database Schema
+// Multi-provider proxy reselling platform
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// USER & AUTH
+// ============================================
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  emailVerified DateTime? @map("email_verified")
+  passwordHash  String?   @map("password_hash")
+  name          String?
+  image         String?
+  role          Role      @default(USER)
+
+  // Stripe
+  stripeCustomerId     String? @unique @map("stripe_customer_id")
+  stripeSubscriptionId String? @map("stripe_subscription_id")
+
+  // Relations
+  subscriptions Subscription[]
+  proxies       Proxy[]
+  transactions  Transaction[]
+  sessions      Session[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("users")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id")
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+// ============================================
+// PROVIDERS
+// ============================================
+
+model Provider {
+  id             String       @id @default(cuid())
+  name           String       @unique
+  type           ProviderType
+  apiEndpoint    String       @map("api_endpoint")
+  apiCredentials Json         @map("api_credentials") // Encrypted
+  costPerUnit    Decimal      @map("cost_per_unit") @db.Decimal(10, 4)
+  currency       String       @default("USD")
+  active         Boolean      @default(true)
+  priority       Int          @default(0) // Higher = preferred
+  healthStatus   HealthStatus @default(UNKNOWN) @map("health_status")
+  lastCheckedAt  DateTime?    @map("last_checked_at")
+
+  // Relations
+  proxies  Proxy[]
+  products ProductProvider[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("providers")
+}
+
+enum ProviderType {
+  RESIDENTIAL
+  DATACENTER
+  MOBILE
+  ISP
+}
+
+enum HealthStatus {
+  HEALTHY
+  DEGRADED
+  DOWN
+  UNKNOWN
+}
+
+// ============================================
+// PRODUCTS & PRICING
+// ============================================
+
+model Product {
+  id               String            @id @default(cuid())
+  name             String
+  slug             String            @unique
+  description      String?
+  category         ProductCategory
+  proxyType        ProviderType      @map("proxy_type")
+
+  // Pricing
+  priceMonthly     Decimal           @map("price_monthly") @db.Decimal(10, 2)
+  priceYearly      Decimal?          @map("price_yearly") @db.Decimal(10, 2)
+  marginPercentage Decimal           @map("margin_percentage") @db.Decimal(5, 2)
+
+  // Features
+  bandwidth        Int?              // GB, null = unlimited
+  ipCount          Int               @default(1) @map("ip_count")
+  locations        String[]          // Country codes
+
+  // Stripe
+  stripePriceIdMonthly String?       @map("stripe_price_id_monthly")
+  stripePriceIdYearly  String?       @map("stripe_price_id_yearly")
+  stripeProductId      String?       @map("stripe_product_id")
+
+  active           Boolean           @default(true)
+
+  // Relations
+  providers     ProductProvider[]
+  subscriptions Subscription[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("products")
+}
+
+model ProductProvider {
+  id         String   @id @default(cuid())
+  productId  String   @map("product_id")
+  providerId String   @map("provider_id")
+  priority   Int      @default(0) // For failover order
+
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  provider Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, providerId])
+  @@map("product_providers")
+}
+
+enum ProductCategory {
+  BASIC
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+// ============================================
+// SUBSCRIPTIONS & BILLING
+// ============================================
+
+model Subscription {
+  id                   String             @id @default(cuid())
+  userId               String             @map("user_id")
+  productId            String             @map("product_id")
+
+  // Stripe
+  stripeSubscriptionId String?            @unique @map("stripe_subscription_id")
+  stripePriceId        String?            @map("stripe_price_id")
+
+  status               SubscriptionStatus @default(PENDING)
+  billingCycle         BillingCycle       @default(MONTHLY) @map("billing_cycle")
+
+  currentPeriodStart   DateTime           @map("current_period_start")
+  currentPeriodEnd     DateTime           @map("current_period_end")
+  cancelAtPeriodEnd    Boolean            @default(false) @map("cancel_at_period_end")
+  canceledAt           DateTime?          @map("canceled_at")
+
+  // Relations
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product      Product       @relation(fields: [productId], references: [id])
+  proxies      Proxy[]
+  transactions Transaction[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("subscriptions")
+}
+
+enum SubscriptionStatus {
+  PENDING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  UNPAID
+  PAUSED
+}
+
+enum BillingCycle {
+  MONTHLY
+  YEARLY
+}
+
+model Transaction {
+  id             String            @id @default(cuid())
+  userId         String            @map("user_id")
+  subscriptionId String?           @map("subscription_id")
+
+  // Stripe
+  stripePaymentIntentId String?    @unique @map("stripe_payment_intent_id")
+  stripeInvoiceId       String?    @unique @map("stripe_invoice_id")
+
+  amount         Decimal           @db.Decimal(10, 2)
+  currency       String            @default("EUR")
+  status         TransactionStatus @default(PENDING)
+  type           TransactionType
+  description    String?
+
+  // Relations
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("transactions")
+}
+
+enum TransactionStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum TransactionType {
+  SUBSCRIPTION_PAYMENT
+  REFUND
+  CREDIT
+}
+
+// ============================================
+// PROXIES
+// ============================================
+
+model Proxy {
+  id              String      @id @default(cuid())
+  userId          String      @map("user_id")
+  providerId      String      @map("provider_id")
+  subscriptionId  String?     @map("subscription_id")
+
+  // Provider reference
+  externalProxyId String?     @map("external_proxy_id")
+
+  // Proxy details
+  type            ProviderType
+  host            String
+  port            Int
+  username        String?
+  password        String?
+  protocol        ProxyProtocol @default(HTTP)
+
+  // Location
+  country         String?     // ISO 3166-1 alpha-2
+  city            String?
+
+  // Status
+  status          ProxyStatus @default(PROVISIONING)
+  expiresAt       DateTime?   @map("expires_at")
+
+  // Usage
+  bandwidthUsed   BigInt      @default(0) @map("bandwidth_used") // bytes
+  bandwidthLimit  BigInt?     @map("bandwidth_limit") // bytes, null = unlimited
+
+  // Relations
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider     Provider      @relation(fields: [providerId], references: [id])
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("proxies")
+}
+
+enum ProxyProtocol {
+  HTTP
+  HTTPS
+  SOCKS5
+}
+
+enum ProxyStatus {
+  PROVISIONING
+  ACTIVE
+  SUSPENDED
+  EXPIRED
+  FAILED
+}

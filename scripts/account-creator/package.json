@@ -1,0 +1,14 @@
+{
+  "name": "account-creator",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "create:stripe": "npx playwright test stripe.spec.ts --headed",
+    "create:vercel": "npx playwright test vercel.spec.ts --headed",
+    "create:railway": "npx playwright test railway.spec.ts --headed",
+    "create:generic": "npx playwright test generic.spec.ts --headed"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.40.0"
+  }
+}

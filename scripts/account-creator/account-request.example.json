@@ -1,0 +1,11 @@
+{
+  "service": "Stripe",
+  "url": "https://dashboard.stripe.com/register",
+  "email": "tech@proxyhub.com",
+  "fields": {
+    "input[name='email']": "tech@proxyhub.com",
+    "input[name='full_name']": "ProxyHub SAS",
+    "input[name='country']": "FR"
+  },
+  "notes": "Créer un compte Stripe Business pour le billing. Activer les subscriptions après création."
+}

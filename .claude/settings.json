@@ -1,0 +1,16 @@
+{
+  "$schema": "https://claude.ai/claude-code/settings.schema.json",
+  "contextFiles": [
+    "CLAUDE.md"
+  ],
+  "permissions": {
+    "allow": [
+      "Bash(git *)",
+      "Bash(pnpm *)",
+      "Bash(npm *)",
+      "Bash(node *)",
+      "Bash(npx *)",
+      "Bash(./scripts/*)"
+    ]
+  }
+}

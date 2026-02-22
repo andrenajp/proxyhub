@@ -1,0 +1,57 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Environment (NEVER commit these)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Build
+.next/
+out/
+dist/
+build/
+
+# Debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Prisma
+*.db
+*.db-journal
+
+# Test
+coverage/
+.vitest/
+
+# Misc
+*.log
+*.tmp
+.turbo/
+.vercel
+
+# TypeScript
+*.tsbuildinfo
+
+# Claude sessions (keep structure, ignore logs)
+.claude/sessions/*.log
+.claude/sessions/checkpoint_*.md
+
+# Sensitive
+token
+*.pem
+credentials-output.json
