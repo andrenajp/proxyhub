@@ -1,76 +1,75 @@
 # API Quirks - Particularités des APIs Tierces
 
-## Smartproxy (Decodo)
+## Smartproxy
 
-**Documentation:** https://github.com/Smartproxy/Smartproxy-API
-**Base URL:** `https://api.decodo.com/v1` (anciennement `api.smartproxy.com/v1`)
-
-### Rebranding Alert
-Smartproxy a été rebrandé en **Decodo** en 2024. Les URLs ont changé:
-- `smartproxy.com` → `decodo.com`
-- `api.smartproxy.com` → `api.decodo.com`
-- `help.smartproxy.com` → `help.decodo.com`
+**Documentation:** https://www.smartproxy.org/openapi-doc/auth.html
+**Base URL:** `https://api.smartproxy.org`
 
 ### Authentication
 | Aspect | Détail |
 |--------|--------|
-| Méthode | POST /auth/ avec username/password |
-| Réponse | `{ user_id, token }` |
-| Token type | JWT (Bearer) |
-| Durée validité | ~24 heures |
-| Header | `Authorization: Bearer {token}` |
+| Méthode | `app_key` en query param ou POST body |
+| Où trouver | Dashboard > Personal Center > API Settings |
+| Header | Non requis (auth via app_key param) |
 
 ### Particularités connues
-- Le `user_id` retourné par /auth doit être utilisé dans tous les endpoints
-- Les sub-users sont les "proxies" que les clients utilisent
+- Auth simple via `app_key` (pas de JWT/Bearer)
+- Les "whitelist accounts" sont les comptes proxy (sub-users)
 - Le traffic est mesuré en bytes
-- Les sessions peuvent durer jusqu'à 24h
+- Product types: 9=dynamic residential, 14=static datacenter, 25=static residential
 
 ### Endpoints utilisés
 | Endpoint | Usage | Notes |
 |----------|-------|-------|
-| `POST /auth/` | Login | Retourne user_id + token |
-| `GET /users/{id}/sub-users` | Liste proxies | Paginé? À vérifier |
-| `POST /users/{id}/sub-users` | Créer proxy | username, password, service_type |
-| `PUT /users/{id}/sub-users/{subId}` | Modifier | traffic_limit, password |
-| `DELETE /users/{id}/sub-users/{subId}` | Supprimer | Retourne 204 |
-| `GET /users/{id}/subscriptions` | Info compte | traffic_limit, valid_to |
-| `GET /endpoints` | Liste endpoints | hostname, ports par type |
-| `POST /users/{id}/whitelisted-ips` | Ajouter IP | IPAddressList: [] |
+| `GET /pub/whitelist-account/list` | Liste comptes proxy | Retourne list[] |
+| `POST /pub/whitelist-account/add` | Créer compte | accounts=user:pass |
+| `POST /pub/whitelist-account/delete` | Supprimer | accounts=username |
+| `POST /pub/whitelist-account/change-password` | Modifier mdp | account, password |
+| `POST /pub/whitelist-account/change-limit` | Modifier limite | account, limit |
+| `POST /pub/whitelist-account/enable` | Activer | accounts=username |
+| `POST /pub/whitelist-account/disable` | Désactiver | accounts=username |
+| `GET /pub/ip/v3` | Extraire IPs dynamiques | cc, num, life, format |
+| `GET /pub/ip/get-static-ip` | Liste IPs statiques | country_code, product_type |
+
+### Response Format
+```json
+{
+  "code": 200,
+  "msg": "success",
+  "data": { ... }
+}
+```
 
 ### Codes d'erreur spécifiques
 | Code | Signification | Action |
 |------|---------------|--------|
-| 401 | Token expiré/invalide | Ré-authentifier |
+| 401 | app_key invalide | Vérifier clé |
 | 403 | Pas de permission | Vérifier subscription |
-| 404 | Ressource non trouvée | Vérifier IDs |
-| 429 | Rate limit | Attendre + retry |
+| 404 | Ressource non trouvée | Vérifier paramètres |
 
-### Rate Limits
-- Non documentés officiellement
-- Recommandation: max 10 req/sec
-- Exponential backoff si 429
-
-### Service Types
-| Type | Description |
+### Product Types
+| Code | Description |
 |------|-------------|
-| `residential` | IPs résidentielles |
-| `datacenter` | IPs datacenter |
-| `mobile` | IPs mobiles |
-| `isp` | IPs ISP statiques |
+| 9 | Dynamic Residential (traffic-based) |
+| 11 | Dynamic Residential (IP-based) |
+| 14 | Static Datacenter IP |
+| 25 | Static Residential IP |
 
 ### Proxy Connection Format
 ```
-Host: gate.decodo.com (ou selon endpoint)
+Host: gate.smartproxy.org
 Port: 7000-10000 (selon service)
-Auth: username:password ou IP whitelist
+Auth: username:password (créé via whitelist-account)
 Protocols: HTTP, HTTPS, SOCKS5
 ```
 
-### Session Control
-- Sessions sticky jusqu'à 24h
-- Format username: `user-{username}-session-{sessionId}`
-- SessionId peut être n'importe quel string
+### IP Extraction Options
+- `cc`: Country code (ex: US, FR)
+- `state`: State/region
+- `city`: City name
+- `num`: Number of IPs (1-1000)
+- `life`: Session duration in minutes
+- `ep`: Endpoint region (us, hk, de)
 
 ---
 
