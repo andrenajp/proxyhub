@@ -138,22 +138,34 @@ export class SmartproxyAdapter implements IProxyProvider {
 
   /**
    * Create a new proxy account (sub-user)
-   * @param username - Alphanumeric username
-   * @param password - Alphanumeric password
-   * @param productType - 9=dynamic residential, 14=static datacenter, etc.
+   * @param options - Account creation options
    */
-  async createSubUser(
-    username: string,
-    password: string,
-    trafficLimit?: number
-  ): Promise<string> {
+  async createSubUser(options: {
+    username: string;
+    password: string;
+    trafficLimitGB?: number;      // Traffic limit in GB
+    productType?: keyof typeof PRODUCT_TYPES;
+    remark?: string;              // For audit trail (userId, subscriptionId)
+  }): Promise<string> {
+    const {
+      username,
+      password,
+      trafficLimitGB,
+      productType = "DYNAMIC_RESIDENTIAL_TRAFFIC",
+      remark,
+    } = options;
+
+    // Smartproxy API expects limit in MB, so convert GB to MB
+    const limitMB = trafficLimitGB ? trafficLimitGB * 1024 : 0;
+
     await this.request("POST", "/pub/whitelist-account/add", {
       accounts: `${username}:${password}`,
-      product_type: PRODUCT_TYPES.DYNAMIC_RESIDENTIAL_TRAFFIC,
-      limit: trafficLimit || 0, // 0 = unlimited
+      product_type: PRODUCT_TYPES[productType],
+      limit: limitMB, // 0 = unlimited, in MB
+      remark: remark || "",       // Audit trail
     });
 
-    return username; // The username is the ID
+    return username;
   }
 
   async deleteSubUser(username: string): Promise<void> {

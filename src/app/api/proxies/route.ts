@@ -105,10 +105,26 @@ export async function POST(request: Request) {
     const username = `u${randomStr(6)}${Date.now().toString(36)}`;
     const password = `p${randomStr(11)}`; // 12 chars total (p + 11)
 
+    // Map product type to Smartproxy product type
+    const productTypeMap: Record<string, "DYNAMIC_RESIDENTIAL_TRAFFIC" | "STATIC_DATACENTER_IP" | "STATIC_RESIDENTIAL_IP"> = {
+      RESIDENTIAL: "DYNAMIC_RESIDENTIAL_TRAFFIC",
+      DATACENTER: "STATIC_DATACENTER_IP",
+      ISP: "STATIC_RESIDENTIAL_IP",
+      MOBILE: "DYNAMIC_RESIDENTIAL_TRAFFIC", // fallback
+    };
+
     // Provision on provider (Smartproxy)
     if (provider.name === "Smartproxy") {
       const smartproxyAdapter = getProvider("smartproxy");
-      await smartproxyAdapter.createSubUser(username, password);
+
+      // Create with proper limits and audit trail
+      await smartproxyAdapter.createSubUser({
+        username,
+        password,
+        trafficLimitGB: subscription.product.bandwidth || undefined,
+        productType: productTypeMap[subscription.product.proxyType] || "DYNAMIC_RESIDENTIAL_TRAFFIC",
+        remark: `user:${user!.id.slice(0, 8)}|sub:${subscriptionId.slice(0, 8)}|prod:${subscription.product.slug}`,
+      });
     }
 
     // Create proxy in database
