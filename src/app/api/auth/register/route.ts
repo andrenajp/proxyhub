@@ -1,8 +1,14 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
+import { sendEmail, welcomeEmail } from "@/lib/email";
+import { withRateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
+  // Rate limit: 5 requests per minute per IP
+  const rateLimitResponse = await withRateLimit(request, "auth");
+  if (rateLimitResponse) return rateLimitResponse;
+
   try {
     const { email, password, name } = await request.json();
 
@@ -41,6 +47,14 @@ export async function POST(request: Request) {
         name: true,
         createdAt: true,
       },
+    });
+
+    // Send welcome email
+    const emailContent = welcomeEmail(user.name || "");
+    await sendEmail({
+      to: user.email,
+      subject: emailContent.subject,
+      html: emailContent.html,
     });
 
     return NextResponse.json(user, { status: 201 });

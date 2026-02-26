@@ -106,6 +106,7 @@ model Product {
   description      String?
   category         ProductCategory
   proxyType        ProviderType      @map("proxy_type")
+  sessionType      SessionType       @default(ROTATING) @map("session_type")
 
   // Pricing
   priceMonthly     Decimal           @map("price_monthly") @db.Decimal(10, 2)
@@ -115,7 +116,21 @@ model Product {
   // Features
   bandwidth        Int?              // GB, null = unlimited
   ipCount          Int               @default(1) @map("ip_count")
-  locations        String[]          // Country codes
+  locations        String[]          // Country codes available
+  protocols        String[]          @default(["HTTP", "HTTPS"]) // HTTP, HTTPS, SOCKS5
+
+  // Geo-targeting levels (what's included in this plan)
+  geoCountry       Boolean           @default(true) @map("geo_country")
+  geoState         Boolean           @default(false) @map("geo_state")
+  geoCity          Boolean           @default(false) @map("geo_city")
+
+  // Limits
+  concurrentLimit  Int?              @map("concurrent_limit") // Max concurrent sessions
+
+  // Discounts (JSON: { "10": 5, "25": 10 } = 10 units = 5% off)
+  volumeDiscounts  Json?             @map("volume_discounts")
+  // { "QUARTERLY": 5, "SEMIANNUAL": 12, "YEARLY": 25 }
+  periodDiscounts  Json?             @map("period_discounts")
 
   // Stripe
   stripePriceIdMonthly String?       @map("stripe_price_id_monthly")
@@ -123,6 +138,8 @@ model Product {
   stripeProductId      String?       @map("stripe_product_id")
 
   active           Boolean           @default(true)
+  displayOrder     Int               @default(0) @map("display_order")
+  highlighted      Boolean           @default(false) // "Popular" badge
 
   // Relations
   providers     ProductProvider[]
@@ -132,6 +149,11 @@ model Product {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("products")
+}
+
+enum SessionType {
+  ROTATING
+  STICKY
 }
 
 model ProductProvider {
@@ -162,6 +184,12 @@ model Subscription {
   userId               String             @map("user_id")
   productId            String             @map("product_id")
 
+  // Quantity & Pricing
+  quantity             Int                @default(1) // Number of units purchased
+  unitPrice            Decimal            @default(0) @map("unit_price") @db.Decimal(10, 2) // Price per unit at purchase
+  totalPrice           Decimal            @default(0) @map("total_price") @db.Decimal(10, 2) // Total after discounts
+  discountPercent      Decimal            @default(0) @map("discount_percent") @db.Decimal(5, 2)
+
   // Stripe
   stripeSubscriptionId String?            @unique @map("stripe_subscription_id")
   stripePriceId        String?            @map("stripe_price_id")
@@ -188,6 +216,8 @@ model Subscription {
 
 enum SubscriptionStatus {
   PENDING
+  PENDING_PROVISIONING  // Subscription created, waiting for proxy provisioning
+  PROVISIONING_FAILED   // Proxy provisioning failed, needs retry
   ACTIVE
   PAST_DUE
   CANCELED
@@ -197,6 +227,8 @@ enum SubscriptionStatus {
 
 enum BillingCycle {
   MONTHLY
+  QUARTERLY
+  SEMIANNUAL
   YEARLY
 }
 
@@ -294,4 +326,101 @@ enum ProxyStatus {
   SUSPENDED
   EXPIRED
   FAILED
+}
+
+// ============================================
+// CONTACT & SUPPORT
+// ============================================
+
+model ContactMessage {
+  id        String        @id @default(cuid())
+  name      String
+  email     String
+  subject   String
+  message   String
+  status    MessageStatus @default(NEW)
+  notes     String?       // Admin notes
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("contact_messages")
+}
+
+enum MessageStatus {
+  NEW
+  READ
+  REPLIED
+  CLOSED
+}
+
+// ============================================
+// NEWSLETTER
+// ============================================
+
+model NewsletterSubscriber {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  subscribedAt DateTime @default(now()) @map("subscribed_at")
+  unsubscribed Boolean  @default(false)
+
+  @@map("newsletter_subscribers")
+}
+
+// ============================================
+// WEBHOOK LOGS & AUDIT
+// ============================================
+
+model WebhookLog {
+  id          String          @id @default(cuid())
+  source      String          // "stripe", "smartproxy", etc.
+  eventType   String          @map("event_type")
+  eventId     String?         @map("event_id") // External event ID
+  status      WebhookStatus   @default(RECEIVED)
+
+  // Request details
+  ip          String?
+  userAgent   String?         @map("user_agent")
+  payload     String?         @db.Text // JSON payload (truncated)
+
+  // Processing details
+  processedAt DateTime?       @map("processed_at")
+  error       String?         @db.Text
+  retryCount  Int             @default(0) @map("retry_count")
+
+  // Related entities
+  userId      String?         @map("user_id")
+  subscriptionId String?      @map("subscription_id")
+
+  createdAt   DateTime        @default(now()) @map("created_at")
+
+  @@index([source, eventType])
+  @@index([status])
+  @@index([createdAt])
+  @@map("webhook_logs")
+}
+
+enum WebhookStatus {
+  RECEIVED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  SKIPPED
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?  @map("user_id")
+  action    String   // "subscription.created", "proxy.accessed", etc.
+  resource  String   // "subscription:sub_xyz", "proxy:px_abc"
+  metadata  Json?    // Additional context
+  ip        String?
+  userAgent String?  @map("user_agent")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
 }

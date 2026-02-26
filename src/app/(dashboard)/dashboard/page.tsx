@@ -1,6 +1,5 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import Link from "next/link";
 
 export default async function DashboardPage() {
@@ -10,8 +9,13 @@ export default async function DashboardPage() {
     return null;
   }
 
-  // Fetch user stats
-  const [subscriptionsCount, proxiesCount, activeProxiesCount] = await Promise.all([
+  // Fetch user stats and data
+  const [
+    activeSubscriptions,
+    totalProxies,
+    activeProxies,
+    recentProxies,
+  ] = await Promise.all([
     db.subscription.count({
       where: { userId: session.user.id, status: "ACTIVE" },
     }),
@@ -21,127 +25,185 @@ export default async function DashboardPage() {
     db.proxy.count({
       where: { userId: session.user.id, status: "ACTIVE" },
     }),
+    db.proxy.findMany({
+      where: { userId: session.user.id, status: "ACTIVE" },
+      include: {
+        subscription: {
+          include: { product: true },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+    }),
   ]);
 
-  // Fetch recent proxies
-  const recentProxies = await db.proxy.findMany({
-    where: { userId: session.user.id },
-    include: {
-      provider: { select: { name: true } },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 5,
-  });
+  // Calculate total bandwidth
+  const totalBandwidth = recentProxies.reduce((sum, p) => {
+    return sum + (p.subscription?.product.bandwidth || 0);
+  }, 0);
 
   return (
-    <div className="px-4 sm:px-0">
-      <h1 className="text-2xl font-semibold text-gray-900 mb-6">Dashboard</h1>
-
-      {/* Stats */}
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-3 mb-8">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Active Subscriptions</CardDescription>
-            <CardTitle className="text-3xl">{subscriptionsCount}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Link href="/subscriptions" className="text-sm text-blue-600 hover:underline">
-              View all
-            </Link>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Total Proxies</CardDescription>
-            <CardTitle className="text-3xl">{proxiesCount}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Link href="/proxies" className="text-sm text-blue-600 hover:underline">
-              Manage proxies
-            </Link>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Active Proxies</CardDescription>
-            <CardTitle className="text-3xl">{activeProxiesCount}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <span className="text-sm text-green-600">
-              {proxiesCount > 0 ? Math.round((activeProxiesCount / proxiesCount) * 100) : 0}% active
-            </span>
-          </CardContent>
-        </Card>
+    <div className="space-y-8">
+      {/* Welcome */}
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">
+          Welcome back, {session.user.name || session.user.email?.split("@")[0]}
+        </h1>
+        <p className="text-gray-600">Here&apos;s an overview of your proxy services</p>
       </div>
 
-      {/* Recent Proxies */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent Proxies</CardTitle>
-          <CardDescription>Your latest proxy configurations</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {recentProxies.length === 0 ? (
-            <div className="text-center py-6 text-gray-500">
-              <p>No proxies yet.</p>
-              <Link href="/subscriptions" className="text-blue-600 hover:underline mt-2 inline-block">
-                Get started with a subscription
-              </Link>
+      {/* Stats Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">Active Subscriptions</p>
+              <p className="text-3xl font-bold text-gray-900 mt-1">{activeSubscriptions}</p>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead>
-                  <tr>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Host
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Provider
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Status
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                      Created
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200">
-                  {recentProxies.map((proxy) => (
-                    <tr key={proxy.id}>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm font-mono">
+            <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center">
+              <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">Active Proxies</p>
+              <p className="text-3xl font-bold text-green-600 mt-1">{activeProxies}</p>
+            </div>
+            <div className="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center">
+              <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">Total Proxies</p>
+              <p className="text-3xl font-bold text-gray-900 mt-1">{totalProxies}</p>
+            </div>
+            <div className="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center">
+              <svg className="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl border border-gray-200 p-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-500">Bandwidth</p>
+              <p className="text-3xl font-bold text-gray-900 mt-1">
+                {totalBandwidth > 0 ? `${totalBandwidth}GB` : "∞"}
+              </p>
+            </div>
+            <div className="w-12 h-12 bg-orange-100 rounded-xl flex items-center justify-center">
+              <svg className="w-6 h-6 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Quick Actions */}
+      {activeSubscriptions === 0 && (
+        <div className="bg-gradient-to-r from-blue-600 to-purple-600 rounded-xl p-6 text-white">
+          <h2 className="text-xl font-bold mb-2">Get Started</h2>
+          <p className="text-blue-100 mb-4">
+            You don&apos;t have any active subscriptions yet. Create your first subscription to start using proxies.
+          </p>
+          <Link
+            href="/subscriptions"
+            className="inline-block bg-white text-blue-600 px-6 py-2 rounded-lg font-semibold hover:bg-gray-100 transition-colors"
+          >
+            Create Subscription
+          </Link>
+        </div>
+      )}
+
+      {/* Active Proxies */}
+      {recentProxies.length > 0 && (
+        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+          <div className="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+            <h2 className="text-lg font-semibold text-gray-900">Your Proxies</h2>
+            <Link href="/proxies" className="text-sm text-blue-600 hover:text-blue-700 font-medium">
+              View all →
+            </Link>
+          </div>
+          <div className="divide-y divide-gray-100">
+            {recentProxies.map((proxy) => (
+              <div key={proxy.id} className="px-6 py-4 hover:bg-gray-50">
+                <div className="flex justify-between items-center">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-3">
+                      <span className={`w-2 h-2 rounded-full ${
+                        proxy.status === "ACTIVE" ? "bg-green-500" : "bg-gray-400"
+                      }`}></span>
+                      <span className="font-mono text-sm text-gray-900">
                         {proxy.host}:{proxy.port}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
-                        {proxy.provider.name}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                            proxy.status === "ACTIVE"
-                              ? "bg-green-100 text-green-800"
-                              : proxy.status === "PROVISIONING"
-                              ? "bg-yellow-100 text-yellow-800"
-                              : "bg-red-100 text-red-800"
-                          }`}
-                        >
-                          {proxy.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
-                        {new Date(proxy.createdAt).toLocaleDateString()}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                      </span>
+                      <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded">
+                        {proxy.subscription?.product.name || proxy.type}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    <div className="text-right">
+                      <p className="text-xs text-gray-500">Username</p>
+                      <p className="font-mono text-sm">{proxy.username}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs text-gray-500">Password</p>
+                      <p className="font-mono text-sm">{proxy.password}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Quick Links */}
+      <div className="grid md:grid-cols-2 gap-4">
+        <Link
+          href="/subscriptions"
+          className="bg-white rounded-xl border border-gray-200 p-6 hover:shadow-md transition-shadow flex items-center gap-4"
+        >
+          <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center flex-shrink-0">
+            <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+            </svg>
+          </div>
+          <div>
+            <h3 className="font-semibold text-gray-900">New Subscription</h3>
+            <p className="text-sm text-gray-500">Browse plans and create a new subscription</p>
+          </div>
+        </Link>
+
+        <Link
+          href="/proxies"
+          className="bg-white rounded-xl border border-gray-200 p-6 hover:shadow-md transition-shadow flex items-center gap-4"
+        >
+          <div className="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center flex-shrink-0">
+            <svg className="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+            </svg>
+          </div>
+          <div>
+            <h3 className="font-semibold text-gray-900">Manage Proxies</h3>
+            <p className="text-sm text-gray-500">View and manage all your proxy credentials</p>
+          </div>
+        </Link>
+      </div>
     </div>
   );
 }

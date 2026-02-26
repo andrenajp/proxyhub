@@ -32,7 +32,7 @@ export async function GET(request: Request) {
           },
         },
       },
-      orderBy: [{ category: "asc" }, { priceMonthly: "asc" }],
+      orderBy: [{ proxyType: "asc" }, { displayOrder: "asc" }],
     });
 
     return NextResponse.json(products);

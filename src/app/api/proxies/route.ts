@@ -9,6 +9,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAuth, errorResponse } from "@/lib/api-utils";
 import { getProvider } from "@/lib/providers";
+import { encrypt, decrypt, isEncryptionEnabled } from "@/lib/encryption";
 
 // Helper to serialize BigInt values to strings
 function serializeBigInt<T>(obj: T): T {
@@ -41,7 +42,13 @@ export async function GET() {
       orderBy: { createdAt: "desc" },
     });
 
-    return NextResponse.json(serializeBigInt(proxies));
+    // Decrypt passwords for display
+    const decryptedProxies = proxies.map((proxy) => ({
+      ...proxy,
+      password: proxy.password ? decrypt(proxy.password) : null,
+    }));
+
+    return NextResponse.json(serializeBigInt(decryptedProxies));
   } catch (err) {
     console.error("Error fetching proxies:", err);
     return errorResponse("Failed to fetch proxies", 500);
@@ -127,6 +134,9 @@ export async function POST(request: Request) {
       });
     }
 
+    // Encrypt password before storing
+    const encryptedPassword = isEncryptionEnabled() ? encrypt(password) : password;
+
     // Create proxy in database
     const proxy = await db.proxy.create({
       data: {
@@ -138,7 +148,7 @@ export async function POST(request: Request) {
         host: provider.apiEndpoint.replace("api.", "gate."),
         port: 7000,
         username,
-        password,
+        password: encryptedPassword,
         protocol: "HTTP",
         status: "ACTIVE",
         bandwidthLimit: subscription.product.bandwidth
@@ -153,7 +163,13 @@ export async function POST(request: Request) {
       },
     });
 
-    return NextResponse.json(serializeBigInt(proxy), { status: 201 });
+    // Return decrypted password for immediate use
+    const proxyResponse = {
+      ...proxy,
+      password,
+    };
+
+    return NextResponse.json(serializeBigInt(proxyResponse), { status: 201 });
   } catch (err) {
     console.error("Error creating proxy:", err);
     return errorResponse("Failed to create proxy", 500);

@@ -64,6 +64,15 @@ export interface ProviderHealth {
   message?: string;
 }
 
+// Sub-user creation options
+export interface CreateSubUserOptions {
+  username: string;
+  password: string;
+  trafficLimitGB?: number;
+  productType?: string;
+  remark?: string;
+}
+
 // Provider interface - all providers must implement this
 export interface IProxyProvider {
   name: string;
@@ -73,7 +82,7 @@ export interface IProxyProvider {
   isAuthenticated(): boolean;
 
   // Proxy Management
-  createSubUser(username: string, password: string, trafficLimit?: number): Promise<string>;
+  createSubUser(options: CreateSubUserOptions): Promise<string>;
   deleteSubUser(subUserId: string): Promise<void>;
   updateSubUser(subUserId: string, updates: { trafficLimit?: number; password?: string }): Promise<void>;
   getSubUserTraffic(username: string): Promise<{ used: number; limit: number }>;

@@ -77,7 +77,7 @@ Monitoring: Sentry + Axiom logs
 
 ## État Actuel
 
-### Phase 0: Infrastructure IA
+### Phase 0: Infrastructure IA ✅
 - [x] Système d'agents créé
 - [x] Boucles de rétroaction définies
 - [x] Gestion continuité/tokens
@@ -86,14 +86,25 @@ Monitoring: Sentry + Axiom logs
 - [x] Automatisation planifiée
 - [x] Scripts helper créés
 - [x] Anticipation initiale faite
-- [ ] Projet technique initialisé
+- [x] Projet technique initialisé
+- [x] 10 agents convertis en /commands
 
-### Prochaine Phase: Setup Technique
-- [ ] git init
-- [ ] Next.js + TypeScript
-- [ ] Prisma + schema initial
-- [ ] ESLint + Prettier
-- [ ] Premier commit
+### Phase 1: Core Backend ✅
+- [x] Prisma schema complet (User, Product, Subscription, Proxy)
+- [x] NextAuth.js avec credentials
+- [x] Smartproxy adapter fonctionnel
+- [x] Auto-provisioning des proxies
+
+### Phase 3: Frontend ✅
+- [x] Pages publiques (Home, Pricing, Locations, Features, Blog, Contact)
+- [x] Calculateur de prix interactif
+- [x] Dashboard avec overview
+- [x] Gestion subscriptions avec proxies
+
+### Prochaine Phase: Billing (Stripe)
+- [ ] Setup Stripe SDK
+- [ ] Checkout Session
+- [ ] Webhooks
 
 ---
 

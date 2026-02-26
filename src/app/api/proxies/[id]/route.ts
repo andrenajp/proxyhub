@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAuth, errorResponse } from "@/lib/api-utils";
 import { getProvider } from "@/lib/providers";
+import { encrypt, decrypt, isEncryptionEnabled } from "@/lib/encryption";
 
 // Helper to serialize BigInt values to strings
 function serializeBigInt<T>(obj: T): T {
@@ -46,7 +47,13 @@ export async function GET(request: Request, { params }: RouteParams) {
       return errorResponse("Proxy not found", 404);
     }
 
-    return NextResponse.json(serializeBigInt(proxy));
+    // Decrypt password for display
+    const decryptedProxy = {
+      ...proxy,
+      password: proxy.password ? decrypt(proxy.password) : null,
+    };
+
+    return NextResponse.json(serializeBigInt(decryptedProxy));
   } catch (err) {
     console.error("Error fetching proxy:", err);
     return errorResponse("Failed to fetch proxy", 500);
@@ -86,13 +93,20 @@ export async function PATCH(request: Request, { params }: RouteParams) {
         await provider.updateSubUser(proxy.username, { password: newPassword });
       }
 
+      // Encrypt new password before storing
+      const encryptedPassword = isEncryptionEnabled() ? encrypt(newPassword) : newPassword;
+
       // Update in database
       const updated = await db.proxy.update({
         where: { id },
-        data: { password: newPassword },
+        data: { password: encryptedPassword },
       });
 
-      return NextResponse.json(serializeBigInt(updated));
+      // Return decrypted password for immediate use
+      return NextResponse.json(serializeBigInt({
+        ...updated,
+        password: newPassword,
+      }));
     }
 
     return errorResponse("Invalid action", 400);
